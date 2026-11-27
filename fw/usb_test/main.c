@@ -55,7 +55,10 @@ int main(int argc, char *argv[])
 
     REG_WR(GPIO_BASE + GPIO_OUTPUT_SET,GPIO_BIT_USB_RESET);
     LOG("USB reset\n");
+    timer_sleep(10);
     REG_WR(GPIO_BASE + GPIO_OUTPUT_CLR,GPIO_BIT_USB_RESET);
+ // give the hub time to come out of reset before talking to it
+    timer_sleep(50);
     LOG("Calling usbhw_reset()\n");
     usbhw_reset();
 

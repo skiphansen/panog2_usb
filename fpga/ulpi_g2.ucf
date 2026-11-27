@@ -6,6 +6,14 @@ NET "u_pll/CLKOUT0" TNM_NET = TNM_NET_USB_CLK60G;
 NET "USB_CLK60G" TNM_NET = "TNM_NET_USB_CLK60G";        # all synchronous elements after BUFG
 TIMESPEC "TS_USB_CLK60G" = PERIOD "TNM_NET_USB_CLK60G" 16.666 ns HIGH 50%;
 
+# CPU clock <-> 60 MHz crossing (fpga/axil_cdc.v, reset synchronizers).
+# The clocks are asynchronous; the bridge only samples payload registers
+# after a 2 flop synchronized handshake, so just bound the data path delay
+# to about one destination clock period.
+NET "master_clk" TNM_NET = "TNM_MASTER_CLK";
+TIMESPEC "TS_M2U" = FROM "TNM_MASTER_CLK" TO "TNM_NET_USB_CLK60G" 16 ns DATAPATHONLY;
+TIMESPEC "TS_U2M" = FROM "TNM_NET_USB_CLK60G" TO "TNM_MASTER_CLK" 16 ns DATAPATHONLY;
+
 NET  "ulpi0_data_io<0>"         LOC = "A7" ;
 NET  "ulpi0_data_io<1>"         LOC = "B8" ;
 NET  "ulpi0_data_io<2>"         LOC = "A8" ;

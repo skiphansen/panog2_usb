@@ -9,7 +9,16 @@ to the second generation Pano Logic thin client.
 This is very much a work in progress.  
 
 Currently the project builds and runs, but fails while trying to 
-enumerates the root USB hub.
+enumerate the root USB hub.
+
+**Update:** the USB host core was clocked by the 48 MHz CPU clock while
+the ULPI interface it talks to runs on the PHY's 60 MHz clock, with no
+synchronization between them. The host now runs on the 60 MHz ULPI
+clock and its registers are reached through a clock domain crossing
+bridge (`fpga/axil_cdc.v`); see the [debug notes](debug_notes.md#clock-domain-fix).
+This has been verified in simulation only so far. **The prebuilt
+bitstream in `prebuilt/` predates this fix**; rebuild with
+`make build_all` to test it.
 
 I am making this repository public in the hope of finding a collaborator 
 with more experience to help move this project forward.
@@ -52,6 +61,10 @@ to your serial device.
 
 Run "make run" to load the bitstream into the Pano and then reload
 the test code with an console attached.
+
+PLATFORM defaults to pano-g2-c (see project.mk). The log below was
+captured when the default was still pano-g2, hence the "Can't open
+datafile .../pano-g2.bit" error, which no longer happens.
 
 ```
 skip@Dell-7040:~/pano/working/panog2_usb$ make run
@@ -116,8 +129,27 @@ tried it and don't recommend it.
 2. cd into panog2_usb
 3. Make sure that RISC-V GCC (built for RV32IM) is in the PATH.
 4. Make sure that ISE 14.7 for the Spartan 6 family is in the PATH.
-5. Set the PLATFORM enviornment variable to pano-g2-c
+5. Optionally set the PLATFORM environment variable to pano-g2-c (the default).
 6. Run "make build_all".
+
+**NB:** project.mk falls back to a multilib `riscv64-unknown-elf` GCC
+(building for rv32im) when `riscv32-unknown-elf-gcc` isn't installed.
+The firmware needs C library headers (stdio.h etc.) from the toolchain.
+
+### Simulation
+
+The clock domain crossing bridge and the whole design can be checked
+with [Icarus Verilog](https://steveicarus.github.io/iverilog/) without
+the Xilinx tools:
+
+```
+make sim
+```
+
+This runs `sim/tb_axil_cdc.v` (the bridge, over several clock ratios),
+lints the complete design with stand-ins for the Xilinx primitives, and
+runs a smoke test in which the CPU accesses the USB host registers
+(needs RISC-V binutils for the small test program). See `sim/Makefile`.
 
 
 

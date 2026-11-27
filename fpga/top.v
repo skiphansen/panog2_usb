@@ -1,47 +1,61 @@
 //-----------------------------------------------------------------
 // TOP
 //-----------------------------------------------------------------
+`default_nettype none
+
 module top
 (
-     input           SYSCLK
-    ,inout           pano_button
-    ,output          GMII_RST_N
-    ,output          led_red
-    ,inout           led_green
-    ,inout           led_blue
+     input wire           SYSCLK
+    ,inout wire           pano_button
+    ,output wire          GMII_RST_N
+    ,output wire          led_red
+    ,inout wire           led_green
+    ,inout wire           led_blue
 
     // UART
-    ,input           uart_txd_i
-    ,output          uart_rxd_o
+    ,input wire           uart_txd_i
+    ,output wire          uart_rxd_o
     // SPI-Flash
-    ,output          flash_sck_o
-    ,output          flash_cs_o
-    ,output          flash_si_o
-    ,input           flash_so_i
+    ,output wire          flash_sck_o
+    ,output wire          flash_cs_o
+    ,output wire          flash_si_o
+    ,input wire           flash_so_i
 
     // ULPI0 Interface
-    ,output        usb_clk
-    ,inout [7:0]   ulpi0_data_io
-    ,output        ulpi0_stp_o
-    ,input         ulpi0_nxt_i
-    ,input         ulpi0_dir_i
-    ,input         ulpi0_clk60_i
+    ,output wire        usb_clk
+    ,inout wire [7:0]   ulpi0_data_io
+    ,output wire        ulpi0_stp_o
+    ,input wire         ulpi0_nxt_i
+    ,input wire         ulpi0_dir_i
+    ,input wire         ulpi0_clk60_i
 
    // USB Hub
-    ,output        usb_hub_reset_ 
-    ,output        usb_hub_clk
+    ,output wire        usb_hub_reset_ 
+    ,output wire        usb_hub_clk
 
     // USB loopback
-    ,input usb_dp
-    ,input usb_dm    
+    ,input wire usb_dp
+    ,input wire usb_dm    
 );
 
+wire clk125;
 wire master_clk_i;
 wire master_clk;
+wire clkfbout;
+wire clkfbout_buf;
+wire clkfbout1;
+wire clkfbout_buf1;
+wire clkout24;
+wire mhz24_buf;
+wire cpu_pll_locked;
+wire hub_pll_locked;
+wire ulpi_pll_locked;
+
 // resets
-wire rst;
-wire ulpi_rst_w;
-wire usb_rst_w;
+wire rst;           // master_clk domain, CPU / SoC
+wire hub_rst_w;     // master_clk domain, USB hub reset pin
+wire usb_rst_w;     // GPIO controlled USB reset (master_clk domain)
+wire usb_core_rst_w;// USB_CLK60G domain: ulpi_wrapper, usbh_host, bridge
 
 // Generate master system clock and 24 Mhz USB clock from 125 Mhz input clock
 IBUFG clk125_buf
@@ -82,7 +96,7 @@ DCM_SP
       .PSEN                  (1'b0),
       .PSINCDEC              (1'b0),
       .PSDONE                (),
-      .LOCKED                (),
+      .LOCKED                (cpu_pll_locked),
       .STATUS                (),
 
       .RST                   (1'b0),
@@ -105,7 +119,7 @@ PLL_BASE
       .CLKOUT0_DUTY_CYCLE     (0.500),
       .CLKOUT0_PHASE          (0.000)
     )
-    u_pll_36mhz
+    u_pll_48mhz
       // Output clocks
      (.CLKFBOUT              (clkfbout),
       .CLKOUT0               (master_clk_i),
@@ -115,7 +129,7 @@ PLL_BASE
       .CLKOUT4               (),
       .CLKOUT5               (),
       // Status and control signals
-      .LOCKED                (),
+      .LOCKED                (cpu_pll_locked),
       .RST                   (1'b0),
        // Input clock control
       .CLKFBIN               (clkfbout_buf),
@@ -147,7 +161,7 @@ PLL_BASE
       .CLKOUT4               (),
       .CLKOUT5               (),
       // Status and control signals
-      .LOCKED                (),
+      .LOCKED                (cpu_pll_locked),
       .RST                   (1'b0),
        // Input clock control
       .CLKFBIN               (clkfbout_buf),
@@ -179,7 +193,7 @@ PLL_BASE
       .CLKOUT4               (),
       .CLKOUT5               (),
       // Status and control signals
-      .LOCKED                (),
+      .LOCKED                (hub_pll_locked),
       .RST                   (1'b0),
        // Input clock control
       .CLKFBIN               (clkfbout_buf1),
@@ -237,7 +251,8 @@ clkgen_pll
 u_pll
 (
     .CLKREF_IN(ulpi0_clk60_i),
-    .CLKOUT0G(USB_CLK60G)
+    .CLKOUT0G(USB_CLK60G),
+    .LOCKED(ulpi_pll_locked)
 );
 
 
@@ -299,30 +314,39 @@ wire           utmi_dmpulldown_w;
 // Resets
 //-----------------------------------------------------------------
 
+// CPU / SoC: held until the CPU clock PLL (or DCM) has locked
 reset_gen
 u_rst
 (
     .clk_i(master_clk),
+    .locked_i(cpu_pll_locked),
     .rst_o(rst)
 );
 
+// USB hub reset pin, stretched in the master_clk domain
 usb_reset_gen
 u_usb_reset
 (
     .clk_i(master_clk),
     .usb_rst_i(usb_rst_w | rst),
-    .rst_o(usb_rst_o)
+    .rst_o(hub_rst_w)
 );
 
-usb_reset_gen
-u_upli_rst
+assign usb_hub_reset_ = !hub_rst_w;
+
+// 60 MHz domain: async assert, sync deassert. The 60 MHz clock only
+// exists once the PHY has its 24 MHz reference, so also wait for the
+// ULPI clock PLL to lock. CPU accesses to the USB host while this is
+// asserted stall in axil_cdc until it's released.
+wire usb_core_rst_src_w = rst | ~ulpi_pll_locked | usb_rst_w;
+
+rst_sync
+u_usb_core_rst
 (
     .clk_i(USB_CLK60G),
-    .usb_rst_i(usb_rst_w | rst),
-    .rst_o(ulpi_rst_w)
+    .rst_i(usb_core_rst_src_w),
+    .rst_o(usb_core_rst_w)
 );
-
-assign usb_hub_reset_ = !usb_rst_o;
 
 //-----------------------------------------------------------------
 // Core
@@ -345,13 +369,13 @@ fpga_top
    ,.BAUDRATE(1000000)   // SoC UART baud rate
    ,.UART_SPEED(1000000) // Debug bridge UART baud (should match BAUDRATE)
    ,.C_SCK_RATIO(1)      // SPI clock divider (M25P128 maxclock = 54 Mhz)
-   ,.CPU("riscv")        // riscv or armv6m
 )
 u_top
 (
     .clk_i(master_clk)
     ,.rst_i(rst)
-    ,.usb_rst_i(usb_rst_o)
+    ,.usb_clk_i(USB_CLK60G)
+    ,.usb_rst_i(usb_core_rst_w)
 
     ,.dbg_rxd_o(dbg_txd_w)
     ,.dbg_txd_i(uart_txd_i)
@@ -368,9 +392,9 @@ u_top
     ,.gpio_output_enable_o(gpio_out_en_w)
 
 // UTMI
-    ,.utmi_data_out_i(utmi_data_out_w)
+    ,.utmi_data_out_o(utmi_data_out_w)
     ,.utmi_data_in_i(utmi_data_in_w)
-    ,.utmi_txvalid_i(utmi_txvalid_w)
+    ,.utmi_txvalid_o(utmi_txvalid_w)
     ,.utmi_txready_i(utmi_txready_w)
     ,.utmi_rxvalid_i(utmi_rxvalid_w)
     ,.utmi_rxactive_i(utmi_rxactive_w)
@@ -388,7 +412,7 @@ ulpi_wrapper
 u_usb
 (
      .ulpi_clk60_i(USB_CLK60G)
-    ,.ulpi_rst_i(ulpi_rst_w)
+    ,.ulpi_rst_i(usb_core_rst_w)
 
     ,.ulpi_data_out_i(ulpi_in_w)
     ,.ulpi_dir_i(ulpi0_dir_i)
@@ -428,8 +452,8 @@ assign spi_so_w    = flash_so_i;
 // 4: In/out - blue LED
 // 5: n/c (Wolfson codec SDA)
 // 6: n/c (Wolfson codec SCL)
-// 7: usb host reset
-// 9...31: Not implmented
+// 7: usb host reset (output, reads back)
+// 8...31: Not implemented
 //-----------------------------------------------------------------
 
 assign gpio_in_w[0]  = gpio_out_w[0];
@@ -437,7 +461,13 @@ assign gpio_in_w[0]  = gpio_out_w[0];
 assign pano_button = gpio_out_en_w[1]  ? gpio_out_w[1]  : 1'bz;
 assign gpio_in_w[1]  = pano_button;
 
+`ifdef USB_LOOPBACK_DEBUG
+// Keep the D+/D- loopback inputs from being optimized away so ChipScope
+// can see them (see debug_notes.md).
 assign led_red = gpio_out_w[2] ^ usb_dp ^ usb_dm;
+`else
+assign led_red = gpio_out_w[2];
+`endif
 assign gpio_in_w[2]  = led_red;
 
 assign led_green = gpio_out_en_w[3]  ? gpio_out_w[3]  : 1'bz;
@@ -446,15 +476,14 @@ assign gpio_in_w[3]  = led_green;
 assign led_blue = gpio_out_en_w[4]  ? gpio_out_w[4]  : 1'bz;
 assign gpio_in_w[4]  = led_blue;
 
-assign codec_sda = gpio_out_en_w[5]  ? gpio_out_w[5]  : 1'bz;
-assign gpio_in_w[5]  = codec_sda;
-
-assign codec_scl = gpio_out_en_w[6]  ? gpio_out_w[6]  : 1'bz;
-assign gpio_in_w[6]  = codec_scl;
+// Codec I2C pins are not brought out (see top_g2.ucf)
+assign gpio_in_w[5]  = 1'b0;
+assign gpio_in_w[6]  = 1'b0;
 
 assign usb_rst_w = gpio_out_w[7];
+assign gpio_in_w[7]  = gpio_out_w[7];
 generate
-for (i=7; i < 32; i=i+1) begin : gpio_in
+for (i=8; i < 32; i=i+1) begin : gpio_in
     assign gpio_in_w[i]  = 1'b0;
 end
 endgenerate
@@ -487,9 +516,9 @@ endmodule
 
 module usb_reset_gen
 (
-    input  clk_i,
-    input  usb_rst_i,
-    output rst_o
+    input  wire clk_i,
+    input  wire usb_rst_i,
+    output wire rst_o
 );
 
 reg [3:0] count_q = 4'b0;
@@ -509,4 +538,4 @@ assign rst_o = rst_q;
 
 endmodule
 
-
+`default_nettype wire

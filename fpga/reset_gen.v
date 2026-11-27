@@ -27,21 +27,51 @@
 // Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307
 // USA
 //-----------------------------------------------------------------
+// Power on reset, held until the clock source has locked and then for
+// 64 cycles (> 1 us at 48 MHz).
 module reset_gen
 (
-    input  clk_i,
-    output rst_o
+    input  wire clk_i,
+    input  wire locked_i,
+    output wire rst_o
 );
 
-reg [3:0] count_q = 4'b0;
+reg [5:0] count_q = 6'b0;
 reg       rst_q   = 1'b1;
 
-always @(posedge clk_i) 
-if (count_q != 4'hF)
-    count_q <= count_q + 4'd1;
+always @(posedge clk_i or negedge locked_i)
+if (!locked_i) begin
+    count_q <= 6'd0;
+    rst_q   <= 1'b1;
+end
+else if (count_q != 6'h3F)
+    count_q <= count_q + 6'd1;
 else
     rst_q <= 1'b0;
 
 assign rst_o = rst_q;
+
+endmodule
+
+//-----------------------------------------------------------------
+// rst_sync: asynchronous assert, synchronous deassert of a reset into
+// the clk_i domain.
+//-----------------------------------------------------------------
+module rst_sync
+(
+    input  wire clk_i,
+    input  wire rst_i,
+    output wire rst_o
+);
+
+(* ASYNC_REG = "TRUE" *) reg [1:0] sync_q = 2'b11;
+
+always @(posedge clk_i or posedge rst_i)
+if (rst_i)
+    sync_q <= 2'b11;
+else
+    sync_q <= {sync_q[0], 1'b0};
+
+assign rst_o = sync_q[1];
 
 endmodule

@@ -28,6 +28,8 @@
 // USA
 //-----------------------------------------------------------------
 
+`default_nettype none
+
 module fpga_top
 //-----------------------------------------------------------------
 // Params
@@ -37,46 +39,46 @@ module fpga_top
     ,parameter BAUDRATE         = 1000000
     ,parameter UART_SPEED       = 1000000
     ,parameter C_SCK_RATIO      = 50
-    ,parameter CPU              = "riscv" // riscv or armv6m
 )
 //-----------------------------------------------------------------
 // Ports
 //-----------------------------------------------------------------
 (
     // Inputs
-     input           clk_i
-    ,input           rst_i
-    ,input           usb_rst_i
+     input wire           clk_i          // CPU clock
+    ,input wire           rst_i          // clk_i domain
+    ,input wire           usb_clk_i      // 60 MHz ULPI clock
+    ,input wire           usb_rst_i      // usb_clk_i domain, USB host reset
 
-    ,input           dbg_txd_i
-    ,input           spi_miso_i
-    ,input           uart_rx_i
-    ,input  [ 31:0]  gpio_input_i
+    ,input wire           dbg_txd_i
+    ,input wire           spi_miso_i
+    ,input wire           uart_rx_i
+    ,input wire  [ 31:0]  gpio_input_i
 
     // Outputs
-    ,output          dbg_rxd_o
-    ,output          spi_clk_o
-    ,output          spi_mosi_o
-    ,output [  7:0]  spi_cs_o
-    ,output          uart_tx_o
-    ,output [ 31:0]  gpio_output_o
-    ,output [ 31:0]  gpio_output_enable_o
+    ,output wire          dbg_rxd_o
+    ,output wire          spi_clk_o
+    ,output wire          spi_mosi_o
+    ,output wire [  7:0]  spi_cs_o
+    ,output wire          uart_tx_o
+    ,output wire [ 31:0]  gpio_output_o
+    ,output wire [ 31:0]  gpio_output_enable_o
 
-// UTMI Interface
-    ,input  [  7:0]  utmi_data_in_i
-    ,input           utmi_txready_i
-    ,input           utmi_rxvalid_i
-    ,input           utmi_rxactive_i
-    ,input           utmi_rxerror_i
-    ,input  [  1:0]  utmi_linestate_i
+// UTMI Interface (usb_clk_i domain)
+    ,input wire  [  7:0]  utmi_data_in_i
+    ,input wire           utmi_txready_i
+    ,input wire           utmi_rxvalid_i
+    ,input wire           utmi_rxactive_i
+    ,input wire           utmi_rxerror_i
+    ,input wire  [  1:0]  utmi_linestate_i
 
-    ,output [  7:0]  utmi_data_out_i
-    ,output          utmi_txvalid_i
-    ,output [  1:0]  utmi_op_mode_o
-    ,output [  1:0]  utmi_xcvrselect_o
-    ,output          utmi_termselect_o
-    ,output          utmi_dppulldown_o
-    ,output          utmi_dmpulldown_o
+    ,output wire [  7:0]  utmi_data_out_o
+    ,output wire          utmi_txvalid_o
+    ,output wire [  1:0]  utmi_op_mode_o
+    ,output wire [  1:0]  utmi_xcvrselect_o
+    ,output wire          utmi_termselect_o
+    ,output wire          utmi_dppulldown_o
+    ,output wire          utmi_dmpulldown_o
 );
 
 wire  [  3:0]  axi_t_awid_w;
@@ -497,38 +499,109 @@ always @(posedge clk_i or posedge rst_i)
 assign rst_cpu_w       = rst_cpu_r;
 assign cpu_intr_w      = {31'b0, soc_intr_w};
 
+//-----------------------------------------------------------------
+// USB host, clocked by the 60 MHz ULPI clock so that it is synchronous
+// with the UTMI interface of ulpi_wrapper. Its register interface
+// (ext2, CONFIG_USB_BASE) crosses from clk_i through axil_cdc.
+//-----------------------------------------------------------------
+wire          usb_cfg_awvalid_w;
+wire [ 31:0]  usb_cfg_awaddr_w;
+wire          usb_cfg_wvalid_w;
+wire [ 31:0]  usb_cfg_wdata_w;
+wire [  3:0]  usb_cfg_wstrb_w;
+wire          usb_cfg_bready_w;
+wire          usb_cfg_arvalid_w;
+wire [ 31:0]  usb_cfg_araddr_w;
+wire          usb_cfg_rready_w;
+wire          usb_cfg_awready_w;
+wire          usb_cfg_wready_w;
+wire          usb_cfg_bvalid_w;
+wire [  1:0]  usb_cfg_bresp_w;
+wire          usb_cfg_arready_w;
+wire          usb_cfg_rvalid_w;
+wire [ 31:0]  usb_cfg_rdata_w;
+wire [  1:0]  usb_cfg_rresp_w;
+wire          usb_intr_w;
+
+axil_cdc
+u_usb_cdc
+(
+     .s_clk_i(clk_i)
+    ,.s_rst_i(rst_i)
+    ,.s_awvalid_i(ext2_cfg_awvalid_w)
+    ,.s_awaddr_i(ext2_cfg_awaddr_w)
+    ,.s_wvalid_i(ext2_cfg_wvalid_w)
+    ,.s_wdata_i(ext2_cfg_wdata_w)
+    ,.s_wstrb_i(ext2_cfg_wstrb_w)
+    ,.s_bready_i(ext2_cfg_bready_w)
+    ,.s_arvalid_i(ext2_cfg_arvalid_w)
+    ,.s_araddr_i(ext2_cfg_araddr_w)
+    ,.s_rready_i(ext2_cfg_rready_w)
+    ,.s_awready_o(ext2_cfg_awready_w)
+    ,.s_wready_o(ext2_cfg_wready_w)
+    ,.s_bvalid_o(ext2_cfg_bvalid_w)
+    ,.s_bresp_o(ext2_cfg_bresp_w)
+    ,.s_arready_o(ext2_cfg_arready_w)
+    ,.s_rvalid_o(ext2_cfg_rvalid_w)
+    ,.s_rdata_o(ext2_cfg_rdata_w)
+    ,.s_rresp_o(ext2_cfg_rresp_w)
+    ,.s_irq_o(ext2_irq_w)
+
+    ,.m_clk_i(usb_clk_i)
+    ,.m_rst_i(usb_rst_i)
+    ,.m_awvalid_o(usb_cfg_awvalid_w)
+    ,.m_awaddr_o(usb_cfg_awaddr_w)
+    ,.m_wvalid_o(usb_cfg_wvalid_w)
+    ,.m_wdata_o(usb_cfg_wdata_w)
+    ,.m_wstrb_o(usb_cfg_wstrb_w)
+    ,.m_bready_o(usb_cfg_bready_w)
+    ,.m_arvalid_o(usb_cfg_arvalid_w)
+    ,.m_araddr_o(usb_cfg_araddr_w)
+    ,.m_rready_o(usb_cfg_rready_w)
+    ,.m_awready_i(usb_cfg_awready_w)
+    ,.m_wready_i(usb_cfg_wready_w)
+    ,.m_bvalid_i(usb_cfg_bvalid_w)
+    ,.m_bresp_i(usb_cfg_bresp_w)
+    ,.m_arready_i(usb_cfg_arready_w)
+    ,.m_rvalid_i(usb_cfg_rvalid_w)
+    ,.m_rdata_i(usb_cfg_rdata_w)
+    ,.m_rresp_i(usb_cfg_rresp_w)
+    ,.m_irq_i(usb_intr_w)
+);
+
 usbh_host
 #(
-     .USB_CLK_FREQ(CLK_FREQ)
+     .USB_CLK_FREQ(60000000)
 )
 u_usbh_host
 (
-    .clk_i(clk_i)
+     .clk_i(usb_clk_i)
     ,.rst_i(usb_rst_i)
     // Peripheral Interface
-    ,.cfg_awvalid_i(ext2_cfg_awvalid_w)
-    ,.cfg_awaddr_i(ext2_cfg_awaddr_w)
-    ,.cfg_wvalid_i(ext2_cfg_wvalid_w)
-    ,.cfg_wdata_i(ext2_cfg_wdata_w)
-    ,.cfg_wstrb_i(ext2_cfg_wstrb_w)
-    ,.cfg_bready_i(ext2_cfg_bready_w)
-    ,.cfg_arvalid_i(ext2_cfg_arvalid_w)
-    ,.cfg_araddr_i(ext2_cfg_araddr_w)
-    ,.cfg_rready_i(ext2_cfg_rready_w)
-    
-    ,.cfg_awready_o(ext2_cfg_awready_w)
-    ,.cfg_wready_o(ext2_cfg_wready_w)
-    ,.cfg_bvalid_o(ext2_cfg_bvalid_w)
-    ,.cfg_bresp_o(ext2_cfg_bresp_w)
-    ,.cfg_arready_o(ext2_cfg_arready_w)
-    ,.cfg_rvalid_o(ext2_cfg_rvalid_w)
-    ,.cfg_rdata_o(ext2_cfg_rdata_w)
-    ,.cfg_rresp_o(ext2_cfg_rresp_w)
+    ,.cfg_awvalid_i(usb_cfg_awvalid_w)
+    ,.cfg_awaddr_i(usb_cfg_awaddr_w)
+    ,.cfg_wvalid_i(usb_cfg_wvalid_w)
+    ,.cfg_wdata_i(usb_cfg_wdata_w)
+    ,.cfg_wstrb_i(usb_cfg_wstrb_w)
+    ,.cfg_bready_i(usb_cfg_bready_w)
+    ,.cfg_arvalid_i(usb_cfg_arvalid_w)
+    ,.cfg_araddr_i(usb_cfg_araddr_w)
+    ,.cfg_rready_i(usb_cfg_rready_w)
+
+    ,.cfg_awready_o(usb_cfg_awready_w)
+    ,.cfg_wready_o(usb_cfg_wready_w)
+    ,.cfg_bvalid_o(usb_cfg_bvalid_w)
+    ,.cfg_bresp_o(usb_cfg_bresp_w)
+    ,.cfg_arready_o(usb_cfg_arready_w)
+    ,.cfg_rvalid_o(usb_cfg_rvalid_w)
+    ,.cfg_rdata_o(usb_cfg_rdata_w)
+    ,.cfg_rresp_o(usb_cfg_rresp_w)
+    ,.intr_o(usb_intr_w)
 
     // UTMI Interface
-    ,.utmi_data_out_o(utmi_data_out_i)
+    ,.utmi_data_out_o(utmi_data_out_o)
     ,.utmi_data_in_i(utmi_data_in_i)
-    ,.utmi_txvalid_o(utmi_txvalid_i)
+    ,.utmi_txvalid_o(utmi_txvalid_o)
     ,.utmi_txready_i(utmi_txready_i)
     ,.utmi_rxvalid_i(utmi_rxvalid_i)
     ,.utmi_rxactive_i(utmi_rxactive_i)
@@ -542,7 +615,51 @@ u_usbh_host
     ,.utmi_dmpulldown_o(utmi_dmpulldown_o)
 );
 
+//-----------------------------------------------------------------
+// Unused peripheral slots: answer with SLVERR instead of floating
+//-----------------------------------------------------------------
+axil_err_slave
+u_ext1
+(
+     .clk_i(clk_i)
+    ,.rst_i(rst_i)
+    ,.cfg_awvalid_i(ext1_cfg_awvalid_w)
+    ,.cfg_wvalid_i(ext1_cfg_wvalid_w)
+    ,.cfg_bready_i(ext1_cfg_bready_w)
+    ,.cfg_arvalid_i(ext1_cfg_arvalid_w)
+    ,.cfg_rready_i(ext1_cfg_rready_w)
+    ,.cfg_awready_o(ext1_cfg_awready_w)
+    ,.cfg_wready_o(ext1_cfg_wready_w)
+    ,.cfg_bvalid_o(ext1_cfg_bvalid_w)
+    ,.cfg_bresp_o(ext1_cfg_bresp_w)
+    ,.cfg_arready_o(ext1_cfg_arready_w)
+    ,.cfg_rvalid_o(ext1_cfg_rvalid_w)
+    ,.cfg_rdata_o(ext1_cfg_rdata_w)
+    ,.cfg_rresp_o(ext1_cfg_rresp_w)
+    ,.irq_o(ext1_irq_w)
+);
+
+axil_err_slave
+u_ext3
+(
+     .clk_i(clk_i)
+    ,.rst_i(rst_i)
+    ,.cfg_awvalid_i(ext3_cfg_awvalid_w)
+    ,.cfg_wvalid_i(ext3_cfg_wvalid_w)
+    ,.cfg_bready_i(ext3_cfg_bready_w)
+    ,.cfg_arvalid_i(ext3_cfg_arvalid_w)
+    ,.cfg_rready_i(ext3_cfg_rready_w)
+    ,.cfg_awready_o(ext3_cfg_awready_w)
+    ,.cfg_wready_o(ext3_cfg_wready_w)
+    ,.cfg_bvalid_o(ext3_cfg_bvalid_w)
+    ,.cfg_bresp_o(ext3_cfg_bresp_w)
+    ,.cfg_arready_o(ext3_cfg_arready_w)
+    ,.cfg_rvalid_o(ext3_cfg_rvalid_w)
+    ,.cfg_rdata_o(ext3_cfg_rdata_w)
+    ,.cfg_rresp_o(ext3_cfg_rresp_w)
+    ,.irq_o(ext3_irq_w)
+);
 
 endmodule
 
-
+`default_nettype wire

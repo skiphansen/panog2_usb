@@ -21,6 +21,11 @@ else
    $(error Unknown PLATFORM $(PLATFORM))
 endif
 
+# Keep the D+/D- loopback inputs (see debug_notes.md) for ChipScope builds
+ifeq ($(USE_CHIPSCOPE),TRUE)
+   EXTRA_VFLAGS += USB_LOOPBACK_DEBUG=1
+endif
+
 COMPRESS_BITFILE = yes
 INIT_IMAGE = ./firmware.mem
 

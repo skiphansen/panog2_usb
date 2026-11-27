@@ -4,7 +4,8 @@ module clkgen_pll
   input         CLKREF_IN,
 
   // Clock out (from BUFG)
-  output        CLKOUT0G
+  output        CLKOUT0G,
+  output        LOCKED
 );
 
   wire CLKREF_INB;
@@ -36,6 +37,7 @@ module clkgen_pll
   pll_base_inst
   (
     .CLKFBOUT(),
+    .LOCKED(LOCKED),
     .CLKOUT0(CLKOUT0),
     .CLKOUT1(),
     .CLKOUT2(),

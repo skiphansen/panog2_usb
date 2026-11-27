@@ -3,9 +3,41 @@
 ## Status
 
 Currently usbhw_reset() wakes up the root hub successfully and Start of
-Frame (SOP) packets are generated.  
+Frame (SOF) packets are generated.  
 
 Sometimes the SOP frames are valid, sometime they are not (see below).
+
+## Clock domain fix
+
+The likely cause of the "sometimes good, sometimes bad" SOF packets: the
+original `fpga/top.v` clocked `usbh_host` from `master_clk` (48.077 MHz from
+the 125 MHz PLL) while `ulpi_wrapper` runs entirely on the PHY's 60 MHz
+clock, and the UTMI signals between them crossed clock domains with no
+synchronization. core_usb_host requires UTMI to be synchronous to its
+clock. The 48.077 MHz clock also put the SOF period about 1600 ppm off (USB
+allows 500 ppm).
+
+Changes:
+
+* `usbh_host` now runs on `USB_CLK60G` with `USB_CLK_FREQ = 60000000`
+  (the core supports 60 MHz: SOF threshold, bit time and SIE timeouts).
+* CPU accesses to its registers (ext2, 0x96000000) go through
+  `fpga/axil_cdc.v`, an AXI4-Lite clock crossing bridge. Accesses made
+  while the USB side is in reset (PHY clock not running yet, ULPI PLL not
+  locked, or USB reset GPIO set) stall until it's released.
+* Resets wait for PLL lock (`reset_gen.v`); the 60 MHz domain reset is
+  asynchronously asserted and synchronously released (`rst_sync`).
+* The unused ext1 / ext3 slots answer with SLVERR (`axil_err_slave.v`), so a
+  stray access gives the CPU a load/store access fault instead of hanging.
+* `CPU_KHZ` now matches the real CPU clock (it was 50000).
+* `fw/usb_test` holds the hub in reset for 10 ms and waits 50 ms after
+  releasing it.
+* The D+/D- loopback debug XOR on the red LED is now only built with
+  `USB_LOOPBACK_DEBUG` defined, which `fpga/Makefile` does automatically
+  when `USE_CHIPSCOPE=TRUE`.
+
+`make sim` checks all of this in Icarus Verilog. It has not been tested on
+hardware yet.
 
 ## Decoding USB traffic
 
