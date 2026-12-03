@@ -26,12 +26,12 @@ SRC_DIRS += $(CORES_DIR)/core_usb_host/src_v
 DESIGN_SRCS = $(filter-out %/ram_wb.v,$(foreach d,$(SRC_DIRS),$(wildcard $(d)/*.v)))
 INC_FLAGS   = $(foreach d,$(SRC_DIRS),-I$(d))
 
-# CPU_CLK_48MHZ (pano-g2-c), CPU_CLK_36MHZ (pano-g2) or CPU_CLK_60MHZ
-CPU_CLK    ?= CPU_CLK_48MHZ
+# CPU_CLK_44MHZ (pano-g2-c), CPU_CLK_36MHZ (pano-g2) or CPU_CLK_60MHZ
+CPU_CLK    ?= CPU_CLK_44MHZ
 
-# "S_HALF M_HALF SEED" triples: CPU 48.077 MHz / USB 60 MHz, CPU 36 MHz,
+# "S_HALF M_HALF SEED" triples: CPU 44.643 MHz / USB 60 MHz, CPU 36 MHz,
 # CPU faster than USB, near-equal clocks
-CDC_RUNS = 10.4:8.333:1 10.4:8.333:7 10.4:8.333:42 13.889:8.333:3 \
+CDC_RUNS = 11.2:8.333:1 11.2:8.333:7 11.2:8.333:42 13.889:8.333:3 \
            4.0:8.333:5 8.3:8.333:11 8.333:8.4:13
 
 .PHONY: all cdc lint smoke clean

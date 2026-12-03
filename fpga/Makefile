@@ -14,7 +14,7 @@ SRC_DIR      += $(CORES_DIR)/core_usb_host/src_v
 BSCAN_SPI_DIR = $(PANO_CORES_DIR)/xc3sprog
 
 ifeq ($(PLATFORM),pano-g2-c)
-   EXTRA_VFLAGS += CPU_CLK_48MHZ=1
+   EXTRA_VFLAGS += CPU_CLK_44MHZ=1
 else ifeq ($(PLATFORM),pano-g2)
    EXTRA_VFLAGS += CPU_CLK_36MHZ=1
 else

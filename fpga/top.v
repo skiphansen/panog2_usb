@@ -104,8 +104,12 @@ DCM_SP
       .DSSEN                 (1'b0)
 );
 
-`elsif  CPU_CLK_48MHZ
-localparam CLK_FREQ = 48000000;
+`elsif  CPU_CLK_44MHZ
+// 125 MHz * 5 / 14 = 44.643 MHz. At 48.077 MHz (/13) the RISC-V core's
+// TCM -> fetch/decode -> LSU mem_addr_q path missed timing by up to 0.46 ns,
+// depending on placement. The USB host has its own 60 MHz clock, so the CPU
+// clock no longer needs to be 48 MHz.
+localparam CLK_FREQ = 44643000;
 PLL_BASE
     #(.BANDWIDTH              ("OPTIMIZED"),
       .CLKFBOUT_MULT          (5),
@@ -115,11 +119,11 @@ PLL_BASE
       .COMPENSATION           ("SYSTEM_SYNCHRONOUS"),
       .DIVCLK_DIVIDE          (1),
       .REF_JITTER             (0.010),
-      .CLKOUT0_DIVIDE         (13),
+      .CLKOUT0_DIVIDE         (14),
       .CLKOUT0_DUTY_CYCLE     (0.500),
       .CLKOUT0_PHASE          (0.000)
     )
-    u_pll_48mhz
+    u_pll_44mhz
       // Output clocks
      (.CLKFBOUT              (clkfbout),
       .CLKOUT0               (master_clk_i),

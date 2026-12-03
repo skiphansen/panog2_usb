@@ -9,7 +9,7 @@
 `timescale 1ns/1ps
 
 `ifndef S_HALF
- `define S_HALF 10.4     // 48.077 MHz
+ `define S_HALF 11.2     // 44.643 MHz
 `endif
 `ifndef M_HALF
  `define M_HALF 8.333    // 60 MHz

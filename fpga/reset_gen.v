@@ -28,7 +28,7 @@
 // USA
 //-----------------------------------------------------------------
 // Power on reset, held until the clock source has locked and then for
-// 64 cycles (> 1 us at 48 MHz).
+// 64 cycles (> 1 us at 44.643 MHz).
 module reset_gen
 (
     input  wire clk_i,
