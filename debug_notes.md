@@ -171,3 +171,20 @@ to think the USB code reset isn't working correctly or there are clock
 domain crossing issues.
 
 
+
+USB: Get descriptor value=1, index=0, length=18
+USB: Control Read 80 6 100 0 12
+TOKEN: SETUP  DEV 0 EP 0
+ Tx:
+ c3 80 06 00 01 00 00 12 00
+
+
+1727 = 0x6bf = 0110 1011 1111
+1983 = 0x7bf = 0111 1011 1111
+1    = 0x001 = 0000 0000 0001
+257  = 0x101 = 0001 0000 0001
+515  = 0x203 = 0010 0000 0011
+771  = 0x2cd = 0010 1100 1101
+1029 = 0x405 = 0100 0000 0101
+
+
